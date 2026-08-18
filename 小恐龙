@@ -1,0 +1,321 @@
+import pygame
+import os
+import random
+
+pygame.init()
+
+# 全局变量
+SCREEN_HEIGHT = 600
+SCREEN_WIDTH = 1100
+SCREEN = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
+pygame.display.set_caption("小恐龙游戏")
+
+# 直接用代码生成图片，不需要任何图片文件！
+def make_img(color, width, height):
+    surf = pygame.Surface((width, height))
+    surf.fill(color)
+    return surf
+
+# 替代所有图片
+RUNNING = [make_img((50, 50, 50), 44, 47), make_img((70, 70, 70), 44, 47)]
+JUMPING = make_img((100, 100, 100), 44, 47)
+DUCKING = [make_img((50, 50, 50), 59, 47), make_img((70, 70, 70), 59, 47)]
+SMALL_CACTUS = [make_img((0, 150, 0), 17, 35), make_img((0, 170, 0), 17, 35), make_img((0, 190, 0), 17, 35)]
+LARGE_CACTUS = [make_img((0, 100, 0), 25, 50), make_img((0, 120, 0), 25, 50), make_img((0, 140, 0), 25, 50)]
+BIRD = [make_img((200, 50, 50), 46, 40), make_img((220, 70, 70), 46, 40)]
+CLOUD = make_img((200, 200, 200), 46, 14)
+BG = make_img((200, 180, 150), 1100, 20)
+
+
+# 小恐龙类
+class Dinosaur:
+    def __init__(self):
+        self.X_POS = 80
+        self.Y_POS = 310
+        self.Y_POS_DUCK = 340
+        self.JUMP_VEL = 8.5
+
+        self.duck_img = DUCKING
+        self.run_img = RUNNING
+        self.jump_img = JUMPING
+
+        self.dino_duck = False
+        self.dino_run = True
+        self.dino_jump = False
+
+        self.step_index = 0
+        self.jump_vel = self.JUMP_VEL
+        self.image = self.run_img[0]
+        self.dino_rect = self.image.get_rect()
+        self.dino_rect.x = self.X_POS
+        self.dino_rect.y = self.Y_POS
+
+        self.collision_rect = pygame.Rect(
+            self.dino_rect.x + 15,
+            self.dino_rect.y + 10,
+            self.dino_rect.width - 30,
+            self.dino_rect.height - 10
+        )
+
+    def update(self, userInput):
+        if self.dino_duck:
+            self.duck()
+        elif self.dino_run:
+            self.run()
+        elif self.dino_jump:
+            self.jump()
+
+        if self.step_index >= 10:
+            self.step_index = 0
+
+        if userInput[pygame.K_UP] and not self.dino_jump:
+            self.dino_duck = False
+            self.dino_run = False
+            self.dino_jump = True
+        elif userInput[pygame.K_DOWN] and not self.dino_jump:
+            self.dino_duck = True
+            self.dino_run = False
+            self.dino_jump = False
+        elif not (userInput[pygame.K_UP] or userInput[pygame.K_DOWN]):
+            self.dino_duck = False
+            self.dino_run = True
+            self.dino_jump = False
+
+        self._update_collision_rect()
+
+    def _update_collision_rect(self):
+        if self.dino_duck:
+            self.collision_rect.x = self.dino_rect.x + 20
+            self.collision_rect.y = self.dino_rect.y + 15
+            self.collision_rect.width = self.dino_rect.width - 40
+            self.collision_rect.height = self.dino_rect.height - 15
+        else:
+            self.collision_rect.x = self.dino_rect.x + 15
+            self.collision_rect.y = self.dino_rect.y + 10
+            self.collision_rect.width = self.dino_rect.width - 30
+            self.collision_rect.height = self.dino_rect.height - 10
+
+    def duck(self):
+        self.image = self.duck_img[self.step_index // 5]
+        self.dino_rect.x = self.X_POS
+        self.dino_rect.y = self.Y_POS_DUCK
+        self.step_index += 1
+
+    def run(self):
+        self.image = self.run_img[self.step_index // 5]
+        self.dino_rect.x = self.X_POS
+        self.dino_rect.y = self.Y_POS
+        self.step_index += 1
+
+    def jump(self):
+        self.image = self.jump_img
+        if self.dino_jump:
+            self.dino_rect.y -= self.jump_vel * 4
+            self.jump_vel -= 0.8
+        if self.jump_vel <= -self.JUMP_VEL:
+            self.dino_jump = False
+            self.jump_vel = self.JUMP_VEL
+
+    def draw(self, SCREEN):
+        SCREEN.blit(self.image, (self.dino_rect.x, self.dino_rect.y))
+
+
+# 云朵类
+class Cloud:
+    def __init__(self):
+        self.x = SCREEN_WIDTH + random.randint(800, 1000)
+        self.y = random.randint(80, 100)
+        self.image = CLOUD
+        self.width = self.image.get_width()
+
+    def update(self, game_speed):
+        self.x -= game_speed
+        if self.x < -self.width:
+            self.x = SCREEN_WIDTH + random.randint(2500, 3000)
+            self.y = random.randint(80, 100)
+
+    def draw(self, SCREEN):
+        SCREEN.blit(self.image, (self.x, self.y))
+
+
+# 障碍物父类
+class Obstacle:
+    def __init__(self, image, type):
+        self.image = image
+        self.type = type
+        self.rect = self.image[self.type].get_rect()
+        self.rect.x = SCREEN_WIDTH
+        self.collision_rect = pygame.Rect(
+            self.rect.x + 10,
+            self.rect.y + 5,
+            self.rect.width - 20,
+            self.rect.height - 10
+        )
+
+    def update(self, game_speed):
+        self.rect.x -= game_speed
+        self.collision_rect.x = self.rect.x + 10
+
+    def draw(self, SCREEN):
+        SCREEN.blit(self.image[self.type], self.rect)
+
+
+# 小仙人掌
+class SmallCactus(Obstacle):
+    def __init__(self, image):
+        self.type = random.randint(0, 2)
+        super().__init__(image, self.type)
+        self.rect.y = 325
+        self.collision_rect = pygame.Rect(
+            self.rect.x + 8,
+            self.rect.y + 5,
+            self.rect.width - 16,
+            self.rect.height - 5
+        )
+
+
+# 大仙人掌
+class LargeCactus(Obstacle):
+    def __init__(self, image):
+        self.type = random.randint(0, 2)
+        super().__init__(image, self.type)
+        self.rect.y = 300
+        self.collision_rect = pygame.Rect(
+            self.rect.x + 10,
+            self.rect.y + 5,
+            self.rect.width - 20,
+            self.rect.height - 5
+        )
+
+
+# 鸟
+class Bird(Obstacle):
+    def __init__(self, image):
+        self.type = random.randint(0, 1)
+        super().__init__(image, self.type)
+        self.rect.y = 270
+        self.index = 0
+        self.collision_rect = pygame.Rect(
+            self.rect.x + 12,
+            self.rect.y + 10,
+            self.rect.width - 24,
+            self.rect.height - 15
+        )
+
+    def draw(self, SCREEN):
+        if self.index >= 10:
+            self.index = 0
+        SCREEN.blit(self.image[self.index // 5], self.rect)
+        self.collision_rect.x = self.rect.x + 12
+        self.index += 1
+
+
+# 菜单函数
+def menu(death_count):
+    global points, obstacles
+    run = True
+    while run:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                pygame.quit()
+                exit()
+            elif event.type == pygame.KEYDOWN:
+                points = 0
+                obstacles = []
+                main()
+
+        SCREEN.fill((255, 255, 255))
+        font = pygame.font.Font(None, 30)
+
+        if death_count == 0:
+            text = font.render('Press any key to start', True, (0, 0, 0))
+        else:
+            text = font.render('Press any key to Restart', True, (0, 0, 0))
+            score_text = font.render("Your Score: " + str(points), True, (0, 0, 0))
+            scoreRect = score_text.get_rect()
+            scoreRect.center = (SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2 + 50)
+            SCREEN.blit(score_text, scoreRect)
+
+        textRect = text.get_rect()
+        textRect.center = (SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2)
+        SCREEN.blit(text, textRect)
+        SCREEN.blit(RUNNING[0], (SCREEN_WIDTH // 2 - 20, SCREEN_HEIGHT // 2 - 140))
+
+        pygame.display.update()
+
+
+# 主函数
+def main():
+    global game_speed, points, obstacles, x_pos_bg
+
+    run = True
+    clock = pygame.time.Clock()
+    player = Dinosaur()
+    cloud = Cloud()
+    game_speed = 20
+    x_pos_bg = 0
+    points = 0
+    obstacles = []
+    death_count = 0
+
+    def score():
+        global points, game_speed
+        points += 1
+        if points % 100 == 0:
+            game_speed += 1
+        font = pygame.font.Font(None, 20)
+        text = font.render("Points: " + str(points), True, (0, 0, 0))
+        textRect = text.get_rect()
+        textRect.center = (1000, 40)
+        SCREEN.blit(text, textRect)
+
+    def background():
+        global x_pos_bg
+        image_width = BG.get_width()
+        SCREEN.blit(BG, (x_pos_bg, 380))
+        SCREEN.blit(BG, (image_width + x_pos_bg, 380))
+        if x_pos_bg <= -image_width:
+            x_pos_bg = 0
+        x_pos_bg -= game_speed
+
+    while run:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                run = False
+
+        SCREEN.fill((255, 255, 255))
+        userInput = pygame.key.get_pressed()
+
+        player.draw(SCREEN)
+        player.update(userInput)
+
+        if len(obstacles) == 0:
+            rand = random.randint(0, 2)
+            if rand == 0:
+                obstacles.append(SmallCactus(SMALL_CACTUS))
+            elif rand == 1:
+                obstacles.append(LargeCactus(LARGE_CACTUS))
+            elif rand == 2:
+                obstacles.append(Bird(BIRD))
+
+        for obstacle in obstacles[:]:
+            obstacle.draw(SCREEN)
+            obstacle.update(game_speed)
+            if obstacle.rect.x < -obstacle.rect.width:
+                obstacles.remove(obstacle)
+            if player.collision_rect.colliderect(obstacle.collision_rect):
+                pygame.time.delay(2000)
+                death_count += 1
+                menu(death_count)
+
+        background()
+        cloud.draw(SCREEN)
+        cloud.update(game_speed)
+        score()
+
+        clock.tick(30)
+        pygame.display.update()
+
+
+if __name__ == "__main__":
+    menu(0)
